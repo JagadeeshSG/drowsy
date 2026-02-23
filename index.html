@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <meta name="apple-mobile-web-app-title" content="DrowsyGuard" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>DrowsyGuard</title>
+  <link rel="manifest" href="manifest.json" />
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg: #0f172a;
+      --surface: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #6366f1;
+      --green: #22c55e;
+      --yellow: #f59e0b;
+      --red: #ef4444;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* HEADER */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 20px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .logo { display: flex; align-items: center; gap: 10px; }
+    .logo-icon {
+      width: 36px; height: 36px;
+      background: var(--accent);
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 18px;
+    }
+    .logo-text { font-size: 18px; font-weight: 700; letter-spacing: -0.3px; }
+    .logo-sub { font-size: 11px; color: var(--muted); }
+
+    /* STATUS PILL */
+    .status-pill {
+      display: flex; align-items: center; gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12px; font-weight: 600;
+      background: var(--border);
+      transition: all 0.3s;
+    }
+    .status-dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+      transition: background 0.3s;
+    }
+    .status-pill.active .status-dot { background: var(--green); box-shadow: 0 0 6px var(--green); }
+    .status-pill.drowsy .status-dot { background: var(--red); box-shadow: 0 0 6px var(--red); }
+    .status-pill.warning .status-dot { background: var(--yellow); box-shadow: 0 0 6px var(--yellow); }
+
+    /* MAIN */
+    main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px;
+      gap: 16px;
+      overflow-y: auto;
+    }
+
+    /* VIDEO CONTAINER */
+    .video-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 480px;
+      aspect-ratio: 4/3;
+      border-radius: 20px;
+      overflow: hidden;
+      background: #000;
+      border: 2px solid var(--border);
+      transition: border-color 0.3s;
+      flex-shrink: 0;
+    }
+    .video-wrap.alert-border { border-color: var(--red); box-shadow: 0 0 20px rgba(239,68,68,0.4); }
+    .video-wrap.warning-border { border-color: var(--yellow); }
+    .video-wrap.active-border { border-color: var(--green); }
+
+    video {
+      width: 100%; height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1); /* mirror */
+      display: block;
+    }
+    canvas#overlay {
+      position: absolute; top: 0; left: 0;
+      width: 100%; height: 100%;
+      transform: scaleX(-1);
+      pointer-events: none;
+    }
+
+    /* ALERT OVERLAY */
+    .alert-overlay {
+      position: absolute; inset: 0;
+      background: rgba(239,68,68,0.3);
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 8px;
+      opacity: 0;
+      transition: opacity 0.2s;
+      pointer-events: none;
+    }
+    .alert-overlay.show { opacity: 1; }
+    .alert-text {
+      font-size: 28px; font-weight: 900;
+      color: #fff;
+      text-shadow: 0 2px 8px rgba(0,0,0,0.8);
+      letter-spacing: 2px;
+      animation: pulse-text 0.5s ease-in-out infinite alternate;
+    }
+    .alert-emoji { font-size: 48px; animation: pulse-text 0.5s ease-in-out infinite alternate; }
+    @keyframes pulse-text { from { transform: scale(1); } to { transform: scale(1.08); } }
+
+    /* METRICS ROW */
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      width: 100%;
+      max-width: 480px;
+    }
+    .metric-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 10px;
+      text-align: center;
+    }
+    .metric-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
+    .metric-value { font-size: 22px; font-weight: 800; }
+    .metric-unit { font-size: 10px; color: var(--muted); }
+    .ear-value { color: var(--green); }
+    .ear-value.low { color: var(--red); }
+    .ear-value.mid { color: var(--yellow); }
+
+    /* EYE BAR */
+    .eye-bar-wrap {
+      width: 100%; max-width: 480px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+    .eye-bar-label { font-size: 12px; color: var(--muted); margin-bottom: 8px; display: flex; justify-content: space-between; }
+    .eye-bar-track {
+      height: 10px; border-radius: 99px;
+      background: var(--border);
+      overflow: hidden;
+    }
+    .eye-bar-fill {
+      height: 100%;
+      border-radius: 99px;
+      background: var(--green);
+      transition: width 0.15s, background 0.3s;
+      width: 0%;
+    }
+
+    /* CONTROLS */
+    .controls {
+      display: flex; gap: 12px;
+      width: 100%; max-width: 480px;
+    }
+    .btn {
+      flex: 1;
+      padding: 14px;
+      border-radius: 14px;
+      border: none;
+      font-size: 15px; font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:disabled { background: var(--border); color: var(--muted); cursor: not-allowed; }
+    .btn-danger { background: #7f1d1d; color: #fca5a5; }
+    .btn-mute { background: var(--surface); color: var(--text); border: 1px solid var(--border); flex: 0 0 auto; padding: 14px 18px; }
+    .btn-mute.muted { color: var(--red); border-color: var(--red); }
+
+    /* SETTINGS */
+    .settings-card {
+      width: 100%; max-width: 480px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .settings-title { font-size: 13px; font-weight: 700; margin-bottom: 14px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+    .setting-row {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .setting-row:last-child { margin-bottom: 0; }
+    .setting-label { font-size: 13px; }
+    .setting-sub { font-size: 11px; color: var(--muted); }
+    input[type=range] {
+      width: 120px; accent-color: var(--accent);
+    }
+    .range-val { font-size: 12px; color: var(--accent); font-weight: 700; min-width: 32px; text-align: right; }
+
+    /* TOAST */
+    .toast {
+      position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+      background: var(--surface); border: 1px solid var(--border);
+      color: var(--text); padding: 10px 20px;
+      border-radius: 99px; font-size: 13px; font-weight: 600;
+      opacity: 0; transition: opacity 0.3s;
+      pointer-events: none; z-index: 999; white-space: nowrap;
+    }
+    .toast.show { opacity: 1; }
+
+    /* INSTALL BANNER */
+    .install-banner {
+      width: 100%; max-width: 480px;
+      background: linear-gradient(135deg, #312e81, #4c1d95);
+      border-radius: 14px;
+      padding: 14px 16px;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px;
+    }
+    .install-banner.hidden { display: none; }
+    .install-info { font-size: 13px; }
+    .install-info strong { display: block; margin-bottom: 2px; }
+    .install-info span { font-size: 11px; color: #c4b5fd; }
+    .btn-install {
+      background: #fff; color: #312e81;
+      border: none; border-radius: 10px;
+      padding: 8px 16px; font-weight: 700; font-size: 13px;
+      cursor: pointer; white-space: nowrap; flex-shrink: 0;
+    }
+
+    /* LOADING STATE */
+    .loading-overlay {
+      position: absolute; inset: 0;
+      background: rgba(15,23,42,0.85);
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 12px; border-radius: 18px;
+    }
+    .loading-overlay.hidden { display: none; }
+    .spinner {
+      width: 36px; height: 36px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-text { font-size: 13px; color: var(--muted); }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">👁️</div>
+    <div>
+      <div class="logo-text">DrowsyGuard</div>
+      <div class="logo-sub">Drowsiness Detection</div>
+    </div>
+  </div>
+  <div class="status-pill" id="statusPill">
+    <div class="status-dot"></div>
+    <span id="statusText">Stopped</span>
+  </div>
+</header>
+
+<main>
+
+  <!-- Install Banner -->
+  <div class="install-banner hidden" id="installBanner">
+    <div class="install-info">
+      <strong>📱 Install as App</strong>
+      <span>Add to home screen for best experience</span>
+    </div>
+    <button class="btn-install" id="installBtn">Install</button>
+  </div>
+
+  <!-- Video -->
+  <div class="video-wrap" id="videoWrap">
+    <video id="video" playsinline autoplay muted></video>
+    <canvas id="overlay"></canvas>
+    <div class="alert-overlay" id="alertOverlay">
+      <div class="alert-emoji">😴</div>
+      <div class="alert-text">WAKE UP!</div>
+    </div>
+    <div class="loading-overlay" id="loadingOverlay">
+      <div class="spinner"></div>
+      <div class="loading-text" id="loadingText">Loading face model…</div>
+    </div>
+  </div>
+
+  <!-- Metrics -->
+  <div class="metrics">
+    <div class="metric-card">
+      <div class="metric-label">Eye Ratio</div>
+      <div class="metric-value ear-value" id="earDisplay">–</div>
+      <div class="metric-unit">EAR</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Closed For</div>
+      <div class="metric-value" id="closedDisplay" style="color:var(--muted)">0.0</div>
+      <div class="metric-unit">seconds</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Alerts</div>
+      <div class="metric-value" id="alertCount" style="color:var(--accent)">0</div>
+      <div class="metric-unit">total</div>
+    </div>
+  </div>
+
+  <!-- Eye openness bar -->
+  <div class="eye-bar-wrap">
+    <div class="eye-bar-label">
+      <span>Eye Openness</span>
+      <span id="eyeBarPct">–</span>
+    </div>
+    <div class="eye-bar-track">
+      <div class="eye-bar-fill" id="eyeBarFill"></div>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls">
+    <button class="btn btn-primary" id="startBtn" onclick="startDetection()">▶ Start</button>
+    <button class="btn btn-danger hidden" id="stopBtn" onclick="stopDetection()">■ Stop</button>
+    <button class="btn btn-mute" id="muteBtn" onclick="toggleMute()" title="Mute alarm">🔔</button>
+  </div>
+
+  <!-- Settings -->
+  <div class="settings-card">
+    <div class="settings-title">⚙️ Settings</div>
+
+    <div class="setting-row">
+      <div>
+        <div class="setting-label">EAR Threshold</div>
+        <div class="setting-sub">Lower = more sensitive</div>
+      </div>
+      <input type="range" id="earThresh" min="0.15" max="0.35" step="0.01" value="0.25" oninput="updateSettings()">
+      <span class="range-val" id="earThreshVal">0.25</span>
+    </div>
+
+    <div class="setting-row">
+      <div>
+        <div class="setting-label">Alert Delay</div>
+        <div class="setting-sub">Seconds before alarm</div>
+      </div>
+      <input type="range" id="alertDelay" min="0.5" max="4" step="0.5" value="1.5" oninput="updateSettings()">
+      <span class="range-val" id="alertDelayVal">1.5s</span>
+    </div>
+
+    <div class="setting-row">
+      <div>
+        <div class="setting-label">Alarm Volume</div>
+        <div class="setting-sub">Alert loudness</div>
+      </div>
+      <input type="range" id="alarmVol" min="0" max="1" step="0.1" value="0.9" oninput="updateSettings()">
+      <span class="range-val" id="alarmVolVal">90%</span>
+    </div>
+  </div>
+
+</main>
+
+<div class="toast" id="toast"></div>
+
+<!-- MediaPipe FaceMesh via CDN (cached by SW for offline use after first load) -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/face_mesh.js" crossorigin="anonymous"></script>
+
+<script>
+// ─── State ───────────────────────────────────────────────────────────────────
+let faceMesh = null;
+let rafId = null;       // requestAnimationFrame id (replaces Camera helper)
+let running = false;
+let muted = false;
+let alertCount = 0;
+
+let EAR_THRESH = 0.25;   // raised — open eyes typically sit at 0.27–0.32; closed ~0.15
+let ALERT_DELAY = 1.5;
+let alarmVolume = 0.9;
+
+// Rolling average — smooths out per-frame jitter so a single noisy frame won't false-trigger
+const SMOOTH_N  = 5;
+let   earBuffer = [];
+
+let eyesClosedStart = null;
+let alarmPlaying = false;
+let audioCtx = null;
+let alarmNodes = [];
+
+// MediaPipe eye landmark indices (from 468-point mesh)
+// Left eye
+const LEFT_EYE = [362,385,387,263,373,380];
+// Right eye
+const RIGHT_EYE = [33,160,158,133,153,144];
+
+// ─── Audio ────────────────────────────────────────────────────────────────────
+function getAudioCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+
+function startAlarm() {
+  if (alarmPlaying || muted) return;
+  alarmPlaying = true;
+  const ctx = getAudioCtx();
+  if (ctx.state === 'suspended') ctx.resume();
+
+  const freqs = [880, 1100, 880, 660];
+  let time = ctx.currentTime;
+  alarmNodes = [];
+
+  function playLoop() {
+    if (!alarmPlaying) return;
+    freqs.forEach((f, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = f;
+      osc.type = 'square';
+      gain.gain.setValueAtTime(0, time + i * 0.12);
+      gain.gain.linearRampToValueAtTime(alarmVolume * 0.4, time + i * 0.12 + 0.02);
+      gain.gain.linearRampToValueAtTime(0, time + i * 0.12 + 0.10);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(time + i * 0.12);
+      osc.stop(time + i * 0.12 + 0.12);
+      alarmNodes.push(osc);
+    });
+    time += freqs.length * 0.12 + 0.05;
+    setTimeout(playLoop, (freqs.length * 0.12 + 0.05) * 1000);
+  }
+  playLoop();
+}
+
+function stopAlarm() {
+  alarmPlaying = false;
+  alarmNodes.forEach(n => { try { n.stop(); } catch(e){} });
+  alarmNodes = [];
+}
+
+// ─── EAR Calculation ─────────────────────────────────────────────────────────
+function dist(a, b) {
+  return Math.sqrt((a.x-b.x)**2 + (a.y-b.y)**2);
+}
+
+function eyeAspectRatio(landmarks, indices) {
+  const [p1, p2, p3, p4, p5, p6] = indices.map(i => landmarks[i]);
+  const A = dist(p2, p6);
+  const B = dist(p3, p5);
+  const C = dist(p1, p4);
+  return (A + B) / (2.0 * C);
+}
+
+// ─── MediaPipe Setup ─────────────────────────────────────────────────────────
+function initFaceMesh() {
+  return new Promise((resolve, reject) => {
+    try {
+      const fm = new FaceMesh({
+        locateFile: (file) => {
+          return `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh@0.4.1633559619/${file}`;
+        }
+      });
+      fm.setOptions({
+        maxNumFaces: 1,
+        refineLandmarks: false,
+        minDetectionConfidence: 0.5,
+        minTrackingConfidence: 0.5
+      });
+      fm.onResults(onResults);
+      fm.initialize().then(() => resolve(fm)).catch(reject);
+    } catch(e) { reject(e); }
+  });
+}
+
+// ─── Results Handler ─────────────────────────────────────────────────────────
+const canvas = document.getElementById('overlay');
+const ctx2d = canvas.getContext('2d');
+const video = document.getElementById('video');
+
+function onResults(results) {
+  const W = video.videoWidth || 640;
+  const H = video.videoHeight || 480;
+  canvas.width = W;
+  canvas.height = H;
+  ctx2d.clearRect(0, 0, W, H);
+
+  if (!results.multiFaceLandmarks || results.multiFaceLandmarks.length === 0) {
+    updateEARDisplay(null, 0);
+    return;
+  }
+
+  const landmarks = results.multiFaceLandmarks[0];
+  const leftEAR  = eyeAspectRatio(landmarks, LEFT_EYE);
+  const rightEAR = eyeAspectRatio(landmarks, RIGHT_EYE);
+  const rawEAR   = (leftEAR + rightEAR) / 2;
+
+  // Rolling average — prevents single noisy frames from triggering false alerts
+  earBuffer.push(rawEAR);
+  if (earBuffer.length > SMOOTH_N) earBuffer.shift();
+  const avgEAR = earBuffer.reduce((a, b) => a + b, 0) / earBuffer.length;
+
+  // Draw eye landmarks
+  drawEyeLandmarks(landmarks, LEFT_EYE, avgEAR < EAR_THRESH);
+  drawEyeLandmarks(landmarks, RIGHT_EYE, avgEAR < EAR_THRESH);
+
+  updateEARDisplay(avgEAR, avgEAR < EAR_THRESH);
+  checkDrowsiness(avgEAR);
+}
+
+function drawEyeLandmarks(landmarks, indices, closed) {
+  const W = canvas.width, H = canvas.height;
+  ctx2d.beginPath();
+  indices.forEach((idx, i) => {
+    const x = landmarks[idx].x * W;
+    const y = landmarks[idx].y * H;
+    if (i === 0) ctx2d.moveTo(x, y);
+    else ctx2d.lineTo(x, y);
+  });
+  ctx2d.closePath();
+  ctx2d.strokeStyle = closed ? '#ef4444' : '#22c55e';
+  ctx2d.lineWidth = 2;
+  ctx2d.stroke();
+  ctx2d.fillStyle = closed ? 'rgba(239,68,68,0.15)' : 'rgba(34,197,94,0.1)';
+  ctx2d.fill();
+}
+
+function updateEARDisplay(ear, closed) {
+  const earEl = document.getElementById('earDisplay');
+  if (ear === null) {
+    earEl.textContent = '–';
+    earEl.className = 'metric-value ear-value';
+    document.getElementById('eyeBarFill').style.width = '0%';
+    document.getElementById('eyeBarPct').textContent = 'No face';
+    return;
+  }
+  const pct = Math.min(100, Math.round((ear / 0.4) * 100));
+  earEl.textContent = ear.toFixed(2);
+  earEl.className = 'metric-value ear-value' + (closed ? ' low' : ear < EAR_THRESH + 0.05 ? ' mid' : '');
+  const fill = document.getElementById('eyeBarFill');
+  fill.style.width = pct + '%';
+  fill.style.background = closed ? '#ef4444' : ear < EAR_THRESH + 0.05 ? '#f59e0b' : '#22c55e';
+  document.getElementById('eyeBarPct').textContent = pct + '%';
+}
+
+// ─── Drowsiness Logic ─────────────────────────────────────────────────────────
+function checkDrowsiness(ear) {
+  const now = Date.now();
+  if (ear < EAR_THRESH) {
+    if (!eyesClosedStart) eyesClosedStart = now;
+    const elapsed = (now - eyesClosedStart) / 1000;
+    document.getElementById('closedDisplay').textContent = elapsed.toFixed(1);
+    document.getElementById('closedDisplay').style.color = elapsed > ALERT_DELAY * 0.5 ? '#f59e0b' : 'var(--muted)';
+
+    if (elapsed >= ALERT_DELAY) {
+      triggerAlert();
+    }
+  } else {
+    if (eyesClosedStart) {
+      // eyes opened again
+      dismissAlert();
+    }
+    eyesClosedStart = null;
+    document.getElementById('closedDisplay').textContent = '0.0';
+    document.getElementById('closedDisplay').style.color = 'var(--muted)';
+  }
+}
+
+function triggerAlert() {
+  if (!document.getElementById('alertOverlay').classList.contains('show')) {
+    alertCount++;
+    document.getElementById('alertCount').textContent = alertCount;
+  }
+  document.getElementById('alertOverlay').classList.add('show');
+  document.getElementById('videoWrap').classList.add('alert-border');
+  document.getElementById('videoWrap').classList.remove('active-border');
+  setStatus('drowsy', '⚠️ Drowsy!');
+  startAlarm();
+  // vibrate
+  if (navigator.vibrate) navigator.vibrate([300, 100, 300, 100, 300]);
+}
+
+function dismissAlert() {
+  document.getElementById('alertOverlay').classList.remove('show');
+  document.getElementById('videoWrap').classList.remove('alert-border');
+  document.getElementById('videoWrap').classList.add('active-border');
+  setStatus('active', 'Monitoring');
+  stopAlarm();
+}
+
+// ─── Controls ─────────────────────────────────────────────────────────────────
+async function startDetection() {
+  if (running) return;
+
+  const loadOverlay = document.getElementById('loadingOverlay');
+  loadOverlay.classList.remove('hidden');
+  document.getElementById('loadingText').textContent = 'Requesting camera…';
+  document.getElementById('startBtn').disabled = true;
+
+  try {
+    // Wake AudioContext with a silent sound on user gesture
+    getAudioCtx();
+
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+      audio: false
+    });
+    video.srcObject = stream;
+    await video.play();
+
+    document.getElementById('loadingText').textContent = 'Loading face model…';
+
+    if (!faceMesh) {
+      faceMesh = await initFaceMesh();
+    }
+
+    // Manual frame loop — replaces camera_utils Camera helper
+    async function frameLoop() {
+      if (!running) return;
+      if (video.readyState >= 2) {
+        try { await faceMesh.send({ image: video }); } catch(e) { /* ignore single frame errors */ }
+      }
+      rafId = requestAnimationFrame(frameLoop);
+    }
+    rafId = requestAnimationFrame(frameLoop);
+    running = true;
+
+    loadOverlay.classList.add('hidden');
+    document.getElementById('startBtn').classList.add('hidden');
+    document.getElementById('stopBtn').classList.remove('hidden');
+    document.getElementById('videoWrap').classList.add('active-border');
+    setStatus('active', 'Monitoring');
+    showToast('✅ Detection started');
+
+  } catch (err) {
+    loadOverlay.classList.add('hidden');
+    document.getElementById('startBtn').disabled = false;
+    console.error(err);
+    if (err.name === 'NotAllowedError') {
+      showToast('❌ Camera permission denied');
+    } else if (err.message && err.message.includes('FaceMesh')) {
+      showToast('❌ Failed to load model. Check internet.');
+    } else {
+      showToast('❌ Error: ' + err.message);
+    }
+    setStatus('', 'Stopped');
+  }
+}
+
+function stopDetection() {
+  if (!running) return;
+  running = false;
+
+  if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+  if (video.srcObject) {
+    video.srcObject.getTracks().forEach(t => t.stop());
+    video.srcObject = null;
+  }
+
+  stopAlarm();
+  eyesClosedStart = null;
+  earBuffer = [];
+  document.getElementById('alertOverlay').classList.remove('show');
+  document.getElementById('videoWrap').classList.remove('alert-border', 'active-border', 'warning-border');
+  document.getElementById('stopBtn').classList.add('hidden');
+  document.getElementById('startBtn').classList.remove('hidden');
+  document.getElementById('startBtn').disabled = false;
+  document.getElementById('earDisplay').textContent = '–';
+  document.getElementById('closedDisplay').textContent = '0.0';
+  document.getElementById('eyeBarFill').style.width = '0%';
+  document.getElementById('eyeBarPct').textContent = '–';
+  ctx2d.clearRect(0, 0, canvas.width, canvas.height);
+  setStatus('', 'Stopped');
+  showToast('⏹ Detection stopped');
+}
+
+function toggleMute() {
+  muted = !muted;
+  const btn = document.getElementById('muteBtn');
+  btn.textContent = muted ? '🔇' : '🔔';
+  btn.classList.toggle('muted', muted);
+  if (muted) stopAlarm();
+  showToast(muted ? '🔇 Alarm muted' : '🔔 Alarm enabled');
+}
+
+function setStatus(type, text) {
+  const pill = document.getElementById('statusPill');
+  pill.className = 'status-pill ' + type;
+  document.getElementById('statusText').textContent = text;
+}
+
+function updateSettings() {
+  EAR_THRESH = parseFloat(document.getElementById('earThresh').value);
+  ALERT_DELAY = parseFloat(document.getElementById('alertDelay').value);
+  alarmVolume = parseFloat(document.getElementById('alarmVol').value);
+  document.getElementById('earThreshVal').textContent = EAR_THRESH.toFixed(2);
+  document.getElementById('alertDelayVal').textContent = ALERT_DELAY + 's';
+  document.getElementById('alarmVolVal').textContent = Math.round(alarmVolume * 100) + '%';
+}
+
+let toastTimer;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2800);
+}
+
+// ─── PWA Install ──────────────────────────────────────────────────────────────
+let deferredPrompt;
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  document.getElementById('installBanner').classList.remove('hidden');
+});
+document.getElementById('installBtn').addEventListener('click', async () => {
+  if (!deferredPrompt) return;
+  deferredPrompt.prompt();
+  const result = await deferredPrompt.userChoice;
+  if (result.outcome === 'accepted') {
+    showToast('🎉 App installed!');
+    document.getElementById('installBanner').classList.add('hidden');
+  }
+  deferredPrompt = null;
+});
+window.addEventListener('appinstalled', () => {
+  document.getElementById('installBanner').classList.add('hidden');
+});
+
+// ─── Service Worker ────────────────────────────────────────────────────────────
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').then(() => {
+    console.log('SW registered');
+  }).catch(err => console.warn('SW failed:', err));
+}
+</script>
+</body>
+</html>
